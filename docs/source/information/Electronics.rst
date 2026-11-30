@@ -1,74 +1,166 @@
 Electronics
 ===========
 
-System Wiring
--------------
+This page gives an overview of BYTE's electronics: which boards exist, how they are wired together, and what state each one is in. Each board has its own page (see the list at the bottom).
 
-This is the simplest implementation of the system. Every PDBueno will have 3 motors wired to it.
+All the design files (schematics, PCBs, BOMs, firmware, LaTeX reports) are in the `BYTE_Electronics repo`_. Every board folder has a PDF export of its schematic, so you can look at a design without installing KiCad or Altium.
 
-.. image:: /assets/byte_research/System_Wiring.png
-   :width: 800px
+.. _BYTE_Electronics repo: https://github.com/JohnanLuca02/BYTE_Electronics
+
+.. danger::
+
+   **Do not power the robot at 48 V (12S or 13S) for now.** The GBL v1 on the robot runs a temporary emergency firmware that closes the main relay on a partly charged bus. This is acceptable at 6S, but at 12S the relay contacts can weld, and then the robot can only be switched off by unplugging the battery. Use a single 6S pack until the GBL 2.0 is installed. See :doc:`electronics/GBL`.
+
+----
+
+The Boards
+----------
+
+.. list-table::
+   :header-rows: 1
+   :widths: 18 42 12 28
+
+   * - Board
+     - Role
+     - Tool
+     - Status (November 2026)
+   * - :doc:`GBL <electronics/GBL>` (Good Boy Limiter)
+     - Main power switch between the battery and the PDBs. Pre-charges the PDB capacitors, then closes the main relay. ESP32-S3.
+     - KiCad
+     - v1 on the robot, **6S only**, emergency firmware. GBL 2.0 in design.
+   * - :doc:`SPIne <electronics/SPIne>`
+     - Link between the Jetson Orin Nano and the 12 motors: four CAN buses, one per leg (USB or SPI to CAN, STM32F072).
+     - Altium
+     - v1.0: **USB mode validated**, SPI mode not tested yet.
+   * - :doc:`Rib <electronics/Rib>`
+     - Plugs on the SPIne. Breaks out the remaining Jetson signals (I2C, UART, I2S, GPIO) to sensor connectors, with ESD protection.
+     - Altium
+     - v1.0 ordered, not tested yet.
+   * - :doc:`PDBueno <electronics/PDBueno>`
+     - Power distribution board: one per leg, powers 3 motors.
+     - KiCad
+     - 4 boards on the robot.
+
+----
+
+How the Boards Fit Together
+---------------------------
+
+.. code-block:: text
+
+   Battery ──► 100 A contactor (driven by the GBL) ──► bus bars ──► 4× PDBueno ──► 12 motors (GIM8108-8)
+      │                                                    │
+      └──► GBL: pre-charge of the PDBs before the          └──► 12 V buck ──► Jetson Orin Nano
+           contactor closes, PDB voltage sensing                                   │
+                                                                  ┌── USB / 40-pin ribbon ┘
+                                                                  ▼
+                                                     SPIne (4× CAN, one per leg)
+                                                     Rib (I2C / UART / I2S / GPIO) on top of the SPIne
+
+The **power path** goes through a 100 A contactor. Before closing it, the GBL charges the PDB capacitors slowly through its own pre-charge line, so that the contactor does not close on empty capacitors (that would draw thousands of amperes and weld the contacts).
+
+The **data path** goes from the Jetson to the SPIne, which creates one CAN bus per leg. The GBL also talks to the Jetson over a UART, to shut it down cleanly before cutting the power.
+
+----
+
+Power Scheme
+------------
+
+The full system wiring (cable gauges, connectors, fuses, CAN buses) is in `BYTE_Power_Scheme.pdf`_, one sheet per board. Click the image to open the PDF.
+
+.. _BYTE_Power_Scheme.pdf: https://github.com/JohnanLuca02/BYTE_Electronics/blob/main/BYTE_Power_Scheme/BYTE_Power_Scheme.pdf
+
+.. image:: /assets/electronics/power_scheme.png
+   :width: 600px
    :align: center
+   :target: https://github.com/JohnanLuca02/BYTE_Electronics/blob/main/BYTE_Power_Scheme/BYTE_Power_Scheme.pdf
 
 |
 
-PDBueno (Power Distribution Board)
-----------------------------------
+**Wiring rules from the scheme:**
 
-**The goal of this board is to interface with 3 GIM8108-8 motors for the TEST SETUP**
+* Battery to contactor: **8 AWG**. Bus bars to each PDB (XT90): **10 AWG**.
+* GBL to each PDB (pre-charge line): **14 AWG**. GBL to each PDB voltage sensing input: **20 AWG**.
+* PDB to motors: **14 AWG**.
+* The 12 V output of the Jetson buck goes through a **5 A fuse** (F1).
+* The emergency stop (S1) is in series with the contactor coil. The power switch (S2) goes to the GBL (GPIO1, through a 1 kΩ resistor).
+* **CAN order on each leg: Hip → Shoulder → Knee.** Enable the internal 120 Ω termination **only on the Knee** motor (the last one on the bus).
+* SPIne to Jetson: 40-pin flat ribbon cable, 2.54 mm, IDC F/F, straight-through, 15 cm long. **Red stripe = pin 1 on both ends. Check the orientation before powering up.**
+* The Rib plugs directly on top of the SPIne (no cable).
 
-.. image:: /assets/byte_research/new_pdbueno.jpeg
-   :width: 800px
+.. warning::
 
-|
+   The main battery fuse is **missing** on the current robot. A bolt-down fuse rated for at least 58 V DC must be added on the positive battery lead, for example Littelfuse MIDI 70V HP or MEGA 70V HP, 100 A, with a 2500 A interrupting rating at 70 V DC. Fuses rated 32 V, or 58 V fuses with only a 1000 A interrupting rating, are **not** suitable for a 12S LiPo. The 14 AWG wire that feeds the GBL is taken before the contactor and needs its own small inline fuse (5 A).
 
-Requirements for the board are as follows
-~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~
- * Power 3x GIM8108-8 motors with GDS68 Driver with 2E68
- * Power a Jetson Orin Nano Super Developer Kit
+The single-leg test bench has its own scheme: `BYTE-Test Leg_Power_Scheme.pdf`_.
 
-    * A buck converter such as the `Matek 12S Pro BEC`_ should be present on the board for this. Include a TVS diode to protect from transient voltage spikes
+.. _BYTE-Test Leg_Power_Scheme.pdf: https://github.com/JohnanLuca02/BYTE_Electronics/blob/main/BYTE_TestLeg_Power_Scheme/BYTE-Test%20Leg_Power_Scheme.pdf
 
-.. _Matek 12S Pro BEC: https://www.lacameraembarquee.fr/pdb-bec-led-fpv/14460-bec-matek-12s-pro-9-55v-vers-5812v-5a.html
+----
 
- * Wire in series 2x6S LiPo batteries
+Batteries
+---------
 
-    * This is to obtain 44.4V and fall withing acceptable voltage to power the motors
-    * One of the two batteries can be shorted in order to only use a single 6S battery
+The robot runs either on one 6S LiPo (bring-up, **the only allowed setup for now**) or on two identical 6S LiPo packs in series (12S).
 
- * Include Test Points to be able to measure the volatages in the battery
+.. list-table::
+   :header-rows: 1
 
-    * Test points shall be spaced far enough to each other
+   * - Condition
+     - Per cell
+     - 6S
+     - 12S
+   * - Fully charged
+     - 4.20 V
+     - 25.2 V
+     - 50.4 V
+   * - Nominal
+     - 3.70 V
+     - 22.2 V
+     - 44.4 V
+   * - Recommended stop under load
+     - 3.50 V
+     - 21.0 V
+     - 42.0 V
+   * - Absolute minimum
+     - 3.20 V
+     - 19.2 V
+     - 38.4 V
 
- * The board shall have 2 layers
+**Rules for two 6S packs in series** (the packs have no internal protection):
 
-Routing Considerations
-~~~~~~~~~~~~~~~~~~~~~~
+* Use identical packs, with similar age and cycle count, both fully charged before connecting them.
+* Open the series link to charge. Balance-charge each pack separately as a 6S pack.
+* Do not take any power from the mid-point between the two packs.
+* Put one cell alarm per pack on its balance connector. The balance connector of the upper pack sits 25 V to 50 V above ground: never connect it to the same non-isolated measuring device as the lower pack.
+* When switching from 6S to 12S, select 12S in the GBL firmware configuration and reflash (see :doc:`electronics/GBL`).
 
- * The motors have a peak current of 25 A. Therefore according to `IPC-2152`_, a copper thickness of 2oz with a 37 mm trace width should be use (considering the standard 10 degrees rise). Prefer a copper pour to traces.
+----
 
-.. _IPC-2152: https://designertools.app.protoexpress.com/?appid=TWCCCAL&data=ONsTAS5bIR5nFHqIuoQIEqpeYI6FNtC1kNPK9gKk14INuL5nZePBvOxvbHPnk5%20cnHE%20LdwaQf3NPMrsZsHzKD%20%2FM7rjI1AL7TaRuIf%20k%2FaLF5w5yX8NdWEca2p4jr%2Fqd%2F3jiCq2vt109mcdP9itFqb25bcJfU80I08FAEkspybHJoOJbTfc%2FCoK4ZEe1vozrLfjq9Dfs2X42lXYJUnGyJi%20eJFcIvDOZINfUJtZF81UttQPqGh3kPEVQTVWItcA67vr3TNP%20WeEN22%20bXT7AER4Z2z2hsmst3QN4FxVwxvTJQoSn0PzSIu7GDixipPk0cwhm3SBk3Vu9L4HLMaXYQ%3D%3D&q=Mon%20Mar%2009%2013:29:49%20PDT%202026
- 
- * The battery shall be connected to the board using 14 AWG wire. 14 AWG is rated for 32 A continuous current and can handle a peak of 75 A for a few seconds. The wire should be kept short.
- * The battery shall be connected with an XT90 connector
- * The motors shall be wired with a 16 AWG wire. 16 AWG wire is rated for 18A which is well over the continuous 7A current of the motors
- * The motors shall be connected to the PCBueno with an XT30 connector
+Working on the Electronics Repo
+-------------------------------
 
-*The final version of the board:*
+* **One folder per board, with everything inside it.** Libraries are local to the project. Never use global library tables or absolute paths.
+* **Export a PDF** of the schematic next to the project every time you change it.
+* **Released = frozen.** The files sent to the fab go in ``Releases/<version>/`` and are never modified afterwards. ``Manufacturing/`` holds the latest outputs.
+* **Commit messages:** in English, `Conventional Commits <https://www.conventionalcommits.org/>`_ with the board as scope, e.g. ``feat(gbl): ...``, ``docs(spine): ...``, ``fix(pdbueno): ...``.
+* **Tools:** KiCad 9 (GBL, PDBueno, power schemes), Altium Designer (SPIne, Rib), ESP-IDF v5.5 (GBL firmware), LTspice (GBL pre-charge simulation), LaTeX (board reports).
 
-Front view:
+To add an LCSC part to a KiCad board:
 
-.. image:: /assets/byte_research/PDBueno_front.png
-   :width: 500px
-   :align: center
+.. code-block:: bash
 
-|
+   easyeda2kicad --full --lcsc_id <LCSC CODE> --output <Board>/Libraries/LCSC_Library/easyeda2kicad
 
-Back view:
+----
 
-.. image:: /assets/byte_research/PDBueno_back.png
-   :width: 500px
-   :align: center
+Board Pages
+-----------
 
-|
+.. toctree::
+   :maxdepth: 1
 
+   electronics/GBL
+   electronics/SPIne
+   electronics/Rib
+   electronics/PDBueno
