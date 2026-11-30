@@ -74,9 +74,13 @@ But if you are not sure of something, ask someone who knows. We would like to av
 
 .. _SharePoint: https://epflch.sharepoint.com/sites/ETU-EPFL_AI_Team/Documents%20partages/Forms/AllItems.aspx?id=%2Fsites%2FETU%2DEPFL%5FAI%5FTeam%2FDocuments%20partages%2FProjects%20Department%2FRobotics%20Track%2FOngoing%20Projects%2FBARK&viewid=7dda9788%2D4a3e%2D4390%2Dad8a%2D23140ef5bd11
 
-`Kicad`_ : What we use to view PCBs or perhaps one day make our own
+`KiCad`_ : PCB design software used for the GBL, the PDBueno and the power schemes
 
-.. _Kicad: https://www.kicad.org/
+.. _KiCad: https://www.kicad.org/
+
+`Altium Designer`_ : PCB design software used for the SPIne and the Rib
+
+.. _Altium Designer: https://www.altium.com/altium-designer
 
 `Fusion360`_ : Our CAD software of choice
 
@@ -90,7 +94,7 @@ But if you are not sure of something, ask someone who knows. We would like to av
 
 .. _Github Tasks Management: https://github.com/orgs/EPFL-AI-Team/projects/13
 
-`PCB Boards repo`_ : The hardware design and electronics files
+`PCB Boards repo`_ : Schematics, PCBs, firmware and documentation of BYTE's boards (see the Electronics page)
 
 .. _PCB Boards repo: https://github.com/JohnanLuca02/BYTE_Electronics/tree/main
 
